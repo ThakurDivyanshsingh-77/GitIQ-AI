@@ -72,6 +72,12 @@
         "category": "GitIQ"
       },
       {
+        "command": "gitIQ.stageAll",
+        "title": "Stage All Changes (git add .)",
+        "category": "GitIQ",
+        "icon": "$(diff-added)"
+      },
+      {
         "command": "gitIQ.viewCommitHistory",
         "title": "View Commit History",
         "category": "GitIQ"

@@ -100,6 +100,28 @@ export class GitService {
 	}
 
 	/**
+	 * Stages all working-tree changes (`git add -A` / `git add .`).
+	 */
+	public async stageAll(workspacePath: string): Promise<void> {
+		this.logger?.info(`Staging all changes in workspace: ${workspacePath}...`);
+		try {
+			await execFileAsync('git', ['add', '-A'], {
+				cwd: workspacePath,
+				windowsHide: true
+			});
+			this.logger?.info('Git add -A completed successfully.');
+		} catch (error: unknown) {
+			const stderr =
+				typeof error === 'object' && error !== null && 'stderr' in error
+					? String(error.stderr).trim()
+					: '';
+			const details = stderr || (error instanceof Error ? error.message : String(error));
+			this.logger?.error(`Failed to stage changes: ${details}`, error);
+			throw new GitCommitError(`Failed to stage changes: ${details}`);
+		}
+	}
+
+	/**
 	 * Returns the top-level root directory of the Git working tree (`git rev-parse --show-toplevel`).
 	 * Handles both regular repositories and repositories where .git is a file (worktrees, submodules).
 	 */

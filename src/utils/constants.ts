@@ -101,7 +101,8 @@ export const COMMAND_IDS = {
 	aiCodeReview: 'gitIQ.aiCodeReview',
 	selectProvider: 'gitIQ.selectProvider',
 	setGeminiApiKey: 'gitIQ.setGeminiApiKey',
-	selectRepository: 'gitIQ.selectRepository'
+	selectRepository: 'gitIQ.selectRepository',
+	stageAll: 'gitIQ.stageAll'
 } as const;
 
 /** Legacy command IDs for backwards compatibility. */
@@ -140,7 +141,8 @@ export const LEGACY_COMMAND_IDS: Record<keyof typeof COMMAND_IDS, string> = {
 	aiCodeReview: 'commitPilotAI.aiCodeReview',
 	selectProvider: 'commitPilotAI.selectProvider',
 	setGeminiApiKey: 'commitPilotAI.setGeminiApiKey',
-	selectRepository: 'commitPilotAI.selectRepository'
+	selectRepository: 'commitPilotAI.selectRepository',
+	stageAll: 'commitPilotAI.stageAll'
 };
 
 /** Human-readable names used when presenting provider choices in UI. */
