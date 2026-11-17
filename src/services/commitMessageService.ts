@@ -63,11 +63,16 @@ export class CommitMessageService {
 			model: configuration.model
 		});
 
-		const rawResponse = response.message.subject;
+		const rawResponse = response.message.body
+			? `${response.message.subject}\n\n${response.message.body}`
+			: response.message.subject;
 		this.logger?.info(`[${response.provider.toUpperCase()} Response] Raw response text:\n"${rawResponse}"`);
 
 		const validation = this.commitMessageValidator.validate(rawResponse);
-		this.logger?.info(`[Sanitizer] Extracted message content: "${validation.sanitized}"`);
+		this.logger?.info(`[Sanitizer] Extracted subject: "${validation.subject}"`);
+		if (validation.body) {
+			this.logger?.info(`[Sanitizer] Extracted body:\n"${validation.body}"`);
+		}
 		this.logger?.info(
 			`[Validation Result] Status: ${validation.isValid ? 'PASSED' : 'FAILED'}${validation.reason ? ` | Reason: ${validation.reason}` : ''}`
 		);
@@ -82,7 +87,10 @@ export class CommitMessageService {
 		}
 
 		return {
-			message: { subject: validation.sanitized },
+			message: {
+				subject: validation.subject,
+				body: validation.body
+			},
 			isTruncated: promptResult.isTruncated
 		};
 	}

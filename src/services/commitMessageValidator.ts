@@ -4,21 +4,31 @@ import { MAX_COMMIT_MESSAGE_LENGTH } from '../utils/constants';
 export interface CommitMessageValidationResult {
 	readonly isValid: boolean;
 	readonly sanitized: string;
+	readonly subject: string;
+	readonly body?: string;
 	readonly reason?: string;
 }
 
 /**
  * Sanitizes and validates model-provided commit message suggestions.
- * Strips code fences, markdown tags, quotes, explanations, and line breaks,
- * enforcing a clean, non-empty, single-line commit message up to 72 characters.
+ * Strips code fences, markdown tags, quotes, explanations, and invalid characters,
+ * enforcing a clean subject line (up to 72 characters) and preserving a detailed multi-line body.
  */
 export class CommitMessageValidator {
 	/**
-	 * Sanitizes raw LLM response text into a clean single-line commit message subject.
+	 * Sanitizes raw LLM response text into a clean commit message subject.
 	 */
 	public sanitize(rawMessage: string): string {
+		const parsed = this.parseParts(rawMessage);
+		return parsed.subject;
+	}
+
+	/**
+	 * Parses raw LLM response into a clean subject line and an optional detailed body.
+	 */
+	public parseParts(rawMessage: string): { subject: string; body?: string } {
 		if (!rawMessage || typeof rawMessage !== 'string') {
-			return '';
+			return { subject: '' };
 		}
 
 		let text = rawMessage.trim();
@@ -29,77 +39,88 @@ export class CommitMessageValidator {
 		});
 		text = text.replace(/```/g, '');
 
-		// 2. Split lines and extract the first non-empty meaningful line
-		const lines = text
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.filter((line) => line.length > 0);
-
-		text = lines[0] || '';
-
-		// 3. Remove common introductory labels/prefixes (e.g., "Here is the suggested commit message:", "Subject:", "- ")
+		// 2. Remove common introductory labels/prefixes from start of text
 		text = text.replace(/^(?:(?:here\s+is\s+(?:the\s+)?)?(?:suggested\s+)?(?:commit\s+message|subject|commit|message)|here\s+is\s+the|suggested):\s*/i, '');
-		text = text.replace(/^(?:[-*+>]|\d+\.)\s*/, '');
 
-		// 4. Remove surrounding quotes ("...", '...', `...`)
-		text = text.replace(/^["'`]|["'`]$/g, '').trim();
-
-		// 5. Remove internal markdown formatting (*, _, `, ~)
-		text = text.replace(/[`*_~]/g, '');
-
-		// 6. Remove trailing period
-		text = text.replace(/\.$/, '');
-
-		// 7. Remove non-printable control characters
-		// eslint-disable-next-line no-control-regex
-		text = text.replace(/[\x00-\x1F\x7F]/g, '');
-
-		text = text.trim();
-
-		// 8. Truncate at maximum allowed subject line length if necessary
-		if (text.length > MAX_COMMIT_MESSAGE_LENGTH) {
-			text = text.slice(0, MAX_COMMIT_MESSAGE_LENGTH).trim();
+		// 3. Split into lines
+		const rawLines = text.split(/\r?\n/);
+		const nonBlankIndices: number[] = [];
+		for (let i = 0; i < rawLines.length; i++) {
+			if (rawLines[i].trim().length > 0) {
+				nonBlankIndices.push(i);
+			}
 		}
 
-		return text;
+		if (nonBlankIndices.length === 0) {
+			return { subject: '' };
+		}
+
+		const firstLineIndex = nonBlankIndices[0];
+		let subject = rawLines[firstLineIndex].trim();
+
+		// Clean subject
+		subject = subject.replace(/^(?:(?:here\s+is\s+(?:the\s+)?)?(?:suggested\s+)?(?:commit\s+message|subject|commit|message)|here\s+is\s+the|suggested):\s*/i, '');
+		subject = subject.replace(/^(?:[-*+>]|\d+\.)\s*/, '');
+		subject = subject.replace(/^["'`]|["'`]$/g, '').trim();
+		subject = subject.replace(/[`*_~]/g, '');
+		subject = subject.replace(/\.$/, '');
+		// eslint-disable-next-line no-control-regex
+		subject = subject.replace(/[\x00-\x1F\x7F]/g, '').trim();
+
+		if (subject.length > MAX_COMMIT_MESSAGE_LENGTH) {
+			subject = subject.slice(0, MAX_COMMIT_MESSAGE_LENGTH).trim();
+		}
+
+		// Extract body from remaining lines after the subject
+		const remainingLines = rawLines.slice(firstLineIndex + 1);
+		// Clean non-printable control characters while preserving newlines & whitespace
+		const cleanedRemaining = remainingLines.map((line) => {
+			// eslint-disable-next-line no-control-regex
+			return line.replace(/[\x00-\x09\x0B-\x1F\x7F]/g, '');
+		});
+
+		const bodyText = cleanedRemaining.join('\n').trim();
+
+		return {
+			subject,
+			body: bodyText.length > 0 ? bodyText : undefined
+		};
 	}
 
 	/**
-	 * Validates a raw response after sanitization according to basic subject-line rules:
-	 * 1. Non-empty string
-	 * 2. Maximum 72 characters
-	 * 3. No line breaks or control characters
+	 * Validates a raw response according to Conventional Commit rules:
+	 * 1. Non-empty subject line
+	 * 2. Maximum 72 characters on subject line
+	 * 3. Preserves structured, multi-line detailed body if present
 	 */
 	public validate(rawMessage: string): CommitMessageValidationResult {
-		const sanitized = this.sanitize(rawMessage);
+		const { subject, body } = this.parseParts(rawMessage);
 
-		if (!sanitized || sanitized.length === 0) {
+		if (!subject || subject.length === 0) {
 			return {
 				isValid: false,
 				sanitized: '',
+				subject: '',
 				reason: 'The extracted commit message is empty.'
 			};
 		}
 
-		if (sanitized.length > MAX_COMMIT_MESSAGE_LENGTH) {
+		if (subject.length > MAX_COMMIT_MESSAGE_LENGTH) {
 			return {
 				isValid: false,
-				sanitized,
+				sanitized: subject,
+				subject,
 				reason: `The commit message subject exceeds maximum allowed length of ${MAX_COMMIT_MESSAGE_LENGTH} characters.`
 			};
 		}
 
-		if (/[\r\n]/.test(sanitized)) {
-			return {
-				isValid: false,
-				sanitized,
-				reason: 'The commit message contains invalid line breaks.'
-			};
-		}
+		const fullMessage = body ? `${subject}\n\n${body}` : subject;
 
 		return {
 			isValid: true,
-			sanitized
+			sanitized: fullMessage,
+			subject,
+			body
 		};
 	}
 }
