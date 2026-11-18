@@ -75,6 +75,7 @@ src/
 │   ├── selectProviderCommand.ts     # QuickPick selector for active AI Provider
 │   ├── setApiKeyCommand.ts          # Prompt & store Groq key in SecretStorage
 │   ├── setGeminiApiKeyCommand.ts    # Prompt & store Gemini key in SecretStorage
+│   ├── stageAllCommand.ts           # Stage all changes (git add -A) workflow
 │   ├── topContributorsCommand.ts     # Display ranked top contributors
 │   ├── updateApiKeyCommand.ts       # Update Groq API key in SecretStorage
 │   └── viewCommitHistoryCommand.ts   # Interactive commit history explorer
