@@ -348,6 +348,29 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
         - **Repository Information & AI Commit Explanation**: Redesigned `src/providers/repoInfoProvider.ts` and `src/providers/commitExplainProvider.ts` with structured metadata tables, alert callouts, and clean section dividers.
         - **Test Verification**: All 68 tests passing cleanly with 100% backward and forward compatibility.
 
+     14. **Version 1.1.4 - Fixed Static MCP Commit Message, Added Git Add Button, and Enhanced Detailed Multi-Line Commit Generation**:
+        - **Dynamic MCP Diff Analysis (Fixing Static "feat(mcp): external agent delegation enabled")**:
+          - Replaced hardcoded dummy mock commit message in `src/providers/MCPProvider.ts`.
+          - Implemented semantic diff analyzer `analyzeDiffAndGenerate(diff)`: extracts modified files, line additions/deletions, keywords (`fix`, `feat`, `test`, `docs`, `style`, `chore`), determines conventional commit type, discovers primary component/directory scope, generates descriptive subject, and compiles detailed bullet points for each file changed.
+          - Also attempts delegation to VS Code Language Model API (`vscode.lm`) when available.
+          - Guarantees `feat(mcp): external agent delegation enabled` is never returned.
+        - **Dedicated "git add" (Stage All Changes) Button & Command**:
+          - Added `gitService.stageAll(workspacePath)` executing `git add -A`.
+          - Added command `COMMAND_IDS.stageAll` (`gitIQ.stageAll`) with title `"Stage All Changes (git add .)"` in `package.json` and registered in `src/commands/stageAllCommand.ts` and `src/extension.ts`.
+          - Added prominent "Stage All (<count>)" button directly in the GitIQ Sidebar Repository Card whenever unstaged/uncommitted files are detected (`uncommittedCount > 0`).
+          - Added "Stage All Changes (git add .)" button under "ALL TOOLS" -> "Git & GitHub" accordion in the sidebar.
+          - Auto-Staging Prompt: In `src/commands/generateCommitMessageCommand.ts`, if the user triggers AI Commit without staged changes but has uncommitted files, prompts: `"No staged changes found. Would you like to stage all changes (git add .) and continue?"` with one-click "Stage All & Continue".
+        - **Detailed, Accurate Multi-Line Commit Messages**:
+          - Redesigned `PromptBuilder.buildCommitMessagePrompt()` to request a structured Conventional Commit message: Line 1 = subject (`<type>(<scope>): <summary>`), Line 2 = blank, Line 3+ = comprehensive motivation/overview paragraph and bulleted list of `Key Changes` per file/component.
+          - Upgraded `CommitMessageValidator`: parses and preserves both `subject` (constrained to conventional commit standards <= 72 chars) and `body` (preserving markdown bullet points and paragraphs) in `CommitMessageValidationResult`.
+          - Updated `CommitMessageService`: preserves `body` and returns structured `CommitMessage`.
+          - Updated `GroqProvider`: raised `max_completion_tokens` from 80 to 1024 to prevent cutting off detailed commit messages.
+          - Enhanced `generateCommitMessageCommand`: automatically populates VS Code's native Source Control (SCM) commit input box (`repository.inputBox.value = fullMessage`), reveals preview options ("Commit Now", "Edit in Source Control", "Edit Subject"), and retains the generated message safely.
+        - **Automated Test Suite Expansion**:
+          - Added `test/mcpProviderAndStaging.test.cjs` covering dynamic MCP diff generation, bug fix classification, prompt builder format, and GitService stageAll method.
+          - Added multi-line bullet-point preservation test in `test/commitMessageValidator.test.cjs`.
+          - Total automated tests expanded from 68 to 73 tests (100% passing).
+
 ---
 
 ## 7. Pending Tasks & Known Issues
@@ -355,10 +378,13 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
 ### Pending Tasks / Roadmap
 - [x] **AI Code Review**: Automated multi-file review for staged/working-tree/branch changes.
 - [x] **Reliable Repository Detection**: Official VS Code Git API integration with multi-root, worktree, and lifecycle fix.
+- [x] **Dynamic MCP Provider & Semantic Diff Analyzer**: Replaced static dummy commit with dynamic generator.
+- [x] **Git Add / Stage All Changes**: Integrated button and command across sidebar and commit workflows.
+- [x] **Detailed Multi-Line Commit Messages**: Enhanced prompt, validator, provider tokens, and SCM input box integration.
 - [ ] **Custom Prompt Templates**: Configurable commit styles and PR templates.
 - [ ] **Source Control UI Integration**: Inline action button in VS Code SCM title bar.
 - [x] **Multi-Provider Support**: Implemented Copilot, Gemini, Ollama, and MCP.
-- [x] **Automated Test Suite**: Implemented 68 tests across 8 test suites in `test/` (100% passing).
+- [x] **Automated Test Suite**: Implemented 73 tests across 9 test suites in `test/` (100% passing).
 
 ### Known Issues
 - *None.*
