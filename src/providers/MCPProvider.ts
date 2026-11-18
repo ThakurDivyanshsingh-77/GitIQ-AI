@@ -54,10 +54,22 @@ export class MCPProvider implements AIProvider {
 		// 1. Attempt delegation to VS Code Language Model API if available in this environment
 		try {
 			if (typeof vscode !== 'undefined' && vscode?.lm?.selectChatModels) {
-				const models = await vscode.lm.selectChatModels({ vendor: 'copilot' }).catch(() => []);
-				const fallbackModels = models.length > 0 ? models : await vscode.lm.selectChatModels().catch(() => []);
-				if (fallbackModels.length > 0) {
-					const model = fallbackModels[0];
+				let models: vscode.LanguageModelChat[] = [];
+				try {
+					models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
+				} catch {
+					models = [];
+				}
+				if (models.length === 0) {
+					try {
+						models = await vscode.lm.selectChatModels();
+					} catch {
+						models = [];
+					}
+				}
+
+				if (models.length > 0) {
+					const model = models[0];
 					this.logger?.info(`MCPProvider delegating prompt to VS Code Language Model: ${model.vendor}/${model.family}`);
 					const messages = [vscode.LanguageModelChatMessage.User(request.prompt)];
 					const cancellationToken = (request.cancellationToken as vscode.CancellationToken) ?? new vscode.CancellationTokenSource().token;

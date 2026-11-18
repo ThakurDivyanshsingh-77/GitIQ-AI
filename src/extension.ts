@@ -31,6 +31,7 @@ import { registerSetGeminiApiKeyCommand } from './commands/setGeminiApiKeyComman
 import { registerTopContributorsCommand } from './commands/topContributorsCommand';
 import { registerUpdateApiKeyCommand } from './commands/updateApiKeyCommand';
 import { registerViewCommitHistoryCommand } from './commands/viewCommitHistoryCommand';
+import { registerStageAllCommand } from './commands/stageAllCommand';
 import { GitIQAIProviderFactory } from './providers/AIProviderFactory';
 import { CommitDetailsProvider } from './providers/commitDetailsProvider';
 import { CommitExplainProvider } from './providers/commitExplainProvider';
@@ -135,7 +136,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		registerHelloCommand(context);
 		registerCheckGitRepositoryCommand(context, gitService, repositoryDetector);
 		registerPreviewGitDiffCommand(context, gitService, gitDiffPreviewProvider);
-		registerGenerateCommitMessageCommand(context, commitMessageService, loggerService);
+		registerGenerateCommitMessageCommand(context, commitMessageService, loggerService, gitService);
+		registerStageAllCommand(context, gitService, loggerService);
 
 		// History & Explanation commands
 		registerViewCommitHistoryCommand(context, gitService, commitDetailsProvider, loggerService);

@@ -127,6 +127,11 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 				return;
 			}
 
+			if (data.command === 'stageAll') {
+				await vscode.commands.executeCommand(COMMAND_IDS.stageAll);
+				return;
+			}
+
 			if (data.command === 'openFileAtLine' && typeof data.file === 'string') {
 				await this.openFileAtLine(data.file, typeof data.line === 'number' ? data.line : 1);
 				return;
@@ -378,11 +383,19 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 		if (current && current.status === 'detected' && current.activeRepo) {
 			const active = current.activeRepo;
 			const summary = active.statusSummary ? ' • ' + active.statusSummary : '';
+			let actionRowHtml: string | undefined;
+			if (active.uncommittedCount && active.uncommittedCount > 0) {
+				actionRowHtml =
+					'<button class="repo-action-btn primary" data-action="stageAll" title="Stage all changes (git add .)">' +
+						'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Stage All (' + active.uncommittedCount + ')' +
+					'</button>';
+			}
 			return {
 				repoName: active.repoName,
 				statusDotClass: 'status-dot',
 				statusText: active.branch + summary,
 				rootPath: active.rootPath,
+				actionRowHtml,
 				showSwitchBtn: current.allRepos.length > 1,
 				switchCount: current.allRepos.length
 			};
@@ -1264,6 +1277,10 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 				</div>
 			</div>
 			<div class="tool-content">
+				<button class="sub-item-btn" data-cmd="${COMMAND_IDS.stageAll}">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+					Stage All Changes (git add .)
+				</button>
 				<button class="sub-item-btn" data-cmd="${COMMAND_IDS.push}">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
 					Push Branch
@@ -1586,6 +1603,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 					else if (action === 'initGit') initGit();
 					else if (action === 'retryDetection') retryDetection();
 					else if (action === 'selectRepo') postMsg({ command: 'selectRepo' });
+					else if (action === 'stageAll') postMsg({ command: 'stageAll' });
 					else if (action === 'dismissReview') dismissReview();
 					else if (action === 'reviewAgain') runReviewAgain();
 					else if (action === 'openReport') openReport();
@@ -1737,12 +1755,26 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 					clearWatchdog();
 					repoNameEl.textContent = state.repoName;
 					statusDotEl.className = 'status-dot';
-					statusTextEl.textContent = 'Repository detected (' + state.branch + ')';
 					if (repoRootPathEl && state.rootPath) {
 						repoRootPathEl.style.display = 'block';
 						repoRootPathEl.textContent = state.rootPath;
 					}
-					if (repoActionRowEl) repoActionRowEl.style.display = 'none';
+					if (state.uncommittedCount && state.uncommittedCount > 0) {
+						statusTextEl.textContent = state.branch + (state.statusSummary ? ' • ' + state.statusSummary : ' • ' + state.uncommittedCount + ' unstaged');
+						if (repoActionRowEl) {
+							repoActionRowEl.style.display = 'flex';
+							repoActionRowEl.innerHTML =
+								'<button class="repo-action-btn primary" data-action="stageAll" title="Stage all changes (git add .)">' +
+									'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> Stage All (' + state.uncommittedCount + ')' +
+								'</button>';
+						}
+					} else {
+						statusTextEl.textContent = state.branch + (state.statusSummary ? ' • ' + state.statusSummary : ' • Clean');
+						if (repoActionRowEl) {
+							repoActionRowEl.style.display = 'none';
+							repoActionRowEl.innerHTML = '';
+						}
+					}
 				} else if (state.hasWorkspace) {
 					clearWatchdog();
 					repoNameEl.textContent = state.repoName;
