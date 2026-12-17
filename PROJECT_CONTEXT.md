@@ -94,6 +94,7 @@ src/
 │   ├── GeminiProvider.ts             # Google Gemini REST API provider
 │   ├── GroqProvider.ts               # Groq SDK AI completion client
 │   ├── gitDiffPreviewProvider.ts     # TextDocumentContentProvider for diff preview
+│   ├── gitFileRefProvider.ts         # TextDocumentContentProvider for HEAD/INDEX file diffing
 │   ├── historyPreviewProvider.ts     # Read-only analytics markdown documents
 │   ├── languageModelTools.ts         # VS Code Language Model Tool registration adapter
 │   ├── MCPProvider.ts                # External Agent / MCP delegation provider
@@ -101,7 +102,7 @@ src/
 │   ├── pullRequestProvider.ts       # Read-only AI pull request documents
 │   ├── repoInfoProvider.ts          # Read-only repository info document
 │   ├── sidebarTreeDataProvider.ts   # Native Activity Bar sidebar TreeDataProvider
-│   ├── sidebarWebviewProvider.ts    # Modern WebviewViewProvider with card dashboard UI
+│   ├── sidebarWebviewProvider.ts    # Source Control & AI Dashboard WebviewViewProvider
 │   └── VSCodeLanguageModelProvider.ts# GitHub Copilot (vscode.lm) Language Model provider
 ├── services/                         # Core Business Logic Services
 │   ├── codeReviewService.ts          # Multi-file change detection, diff chunking, review execution
@@ -140,11 +141,13 @@ gitiq/
 │   ├── codeReviewService.test.cjs    # AI code review execution, diff partitioning, & findings tests
 │   ├── commitMessageValidator.test.cjs # Commit message format and sanitization tests
 │   ├── geminiProvider.test.cjs       # Google Gemini provider & API error mapping tests
+│   ├── mcpProviderAndStaging.test.cjs# MCP dynamic diff analyzer & staging tests
 │   ├── mcpServer.test.cjs            # MCP tool logic, security, and schema tests
 │   ├── mockVscode.cjs                # Standalone VS Code API mock for Node test runner
 │   ├── providerSelection.test.cjs    # Multi-provider factory and fallback tests
 │   ├── pullRequestService.test.cjs   # Pull request generation, schema validation, & error handling tests
 │   ├── repositoryDetection.test.cjs  # VS Code Git API detection, lifecycle states, & multi-repo tests
+│   ├── sourceControlSidebar.test.cjs # Native Source Control sidebar HTML, GitService SCM, & messaging tests
 │   └── vscodeLanguageModelProvider.test.cjs # Copilot LM provider unit tests
 ├── .agents/
 │   └── AGENTS.md                     # Mandatory PROJECT_CONTEXT.md update rule
@@ -372,6 +375,23 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
           - Added multi-line bullet-point preservation test in `test/commitMessageValidator.test.cjs`.
           - Total automated tests expanded from 68 to 73 tests (100% passing).
 
+     15. **Native Source Control Sidebar UI Redesign (Preserving All GitIQ Features)**:
+        - **GitService SCM File Operations (`src/services/gitService.ts`)**:
+          - Added `getWorkingTreeFiles(workspacePath)` using `git status --porcelain=v1 -z -uall` to return separate `staged` and `unstaged` file lists with status badges (`M`, `A`, `D`, `R`, `C`, `U`, `?`).
+          - Added `stageFile()`, `unstageFile()`, `unstageAll()`, `discardFile()`, `discardAll()`, `getAheadBehind()`, and `getFileContentAtRef()`.
+        - **Side-by-Side Diff Provider (`src/providers/gitFileRefProvider.ts`)**:
+          - Implemented `GitFileRefProvider` (scheme `gitiq-git-ref`) registered in `src/extension.ts` so clicking any file in `Staged Changes` or `Changes` opens a native VS Code `vscode.diff` comparison against `HEAD` or `INDEX`.
+        - **Source Control + AI Dashboard Webview (`src/providers/sidebarWebviewProvider.ts`)**:
+          - Redesigned the sidebar to mirror VS Code's native Source Control experience using `--vscode-*` theme tokens while keeping all GitIQ features intact:
+            - **Compact Repository Bar**: Active repo name, branch, status dot, quick Pull/Push/Refresh icons, multi-repo `Switch` button, and onboarding/error action buttons.
+            - **Manual & AI Commit Composer**: Auto-resizing `<textarea>` where users can type custom commit messages (`Ctrl+Enter` to commit) OR click the inline **Generate** button to populate AI-generated messages for review/editing before committing; split **Commit** / **Commit & Push** buttons; dynamic **Sync (↓/↑)** button when upstream ahead/behind counts exist.
+            - **Staged Changes & Changes Lists**: Collapsible file trees with per-file **`+`** (Stage / `git add`), **`−`** (Unstage), **`↺`** (Discard with confirmation), **`📄`** (Open File), colored status badges (`M`, `U`, `A`, `D`), and header-level **Stage All (`+`)**, **Unstage All (`−`)**, and **Discard All (`↺`)** buttons.
+            - **AI Quick Actions & Live Code Review Panel**: Preserved `AI Commit`, `Code Review`, `Create PR`, `History` cards and the expandable `#codeReviewPanel`.
+            - **Graph (Recent Commits)**: Collapsible commit graph section displaying recent commits with branch lane visualization, AI Explain, and History shortcuts.
+            - **All Tools Accordions**: Preserved all 4 tool accordions (`Git & GitHub`, `Pull Requests`, `Commit Analytics`, `AI Settings`).
+        - **Automated Tests (`test/sourceControlSidebar.test.cjs`)**:
+          - Added 3 tests verifying CSP/syntax-clean client JS, presence of all Source Control and GitIQ UI elements, real temporary Git repo stage/unstage/ref-diff operations, and webview message handling (`76/76` tests passing).
+
 ---
 
 ## 7. Pending Tasks & Known Issues
@@ -385,7 +405,7 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
 - [ ] **Custom Prompt Templates**: Configurable commit styles and PR templates.
 - [ ] **Source Control UI Integration**: Inline action button in VS Code SCM title bar.
 - [x] **Multi-Provider Support**: Implemented Copilot, Gemini, Ollama, and MCP.
-- [x] **Automated Test Suite**: Implemented 73 tests across 9 test suites in `test/` (100% passing).
+- [x] **Automated Test Suite**: Implemented 76 tests across 10 test suites in `test/` (100% passing).
 
 ### Known Issues
 - *None.*
