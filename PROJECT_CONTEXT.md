@@ -375,7 +375,7 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
           - Added multi-line bullet-point preservation test in `test/commitMessageValidator.test.cjs`.
           - Total automated tests expanded from 68 to 73 tests (100% passing).
 
-     15. **Native Source Control Sidebar UI Redesign (Preserving All GitIQ Features)**:
+     15. **Version 1.1.4 - Native Source Control Sidebar UI Redesign & VSIX Release**:
         - **GitService SCM File Operations (`src/services/gitService.ts`)**:
           - Added `getWorkingTreeFiles(workspacePath)` using `git status --porcelain=v1 -z -uall` to return separate `staged` and `unstaged` file lists with status badges (`M`, `A`, `D`, `R`, `C`, `U`, `?`).
           - Added `stageFile()`, `unstageFile()`, `unstageAll()`, `discardFile()`, `discardAll()`, `getAheadBehind()`, and `getFileContentAtRef()`.
