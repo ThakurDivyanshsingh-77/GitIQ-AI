@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { GitCommitError } from '../utils/errors';
 import type { LoggerService } from './loggerService';
@@ -39,6 +40,29 @@ export interface RepositoryInfo {
 	readonly latestCommit: string;
 	readonly totalCommits: string;
 	readonly gitStatus: string;
+}
+
+/** Represents a single changed file in the Git working tree or index. */
+export interface WorkingTreeFile {
+	readonly path: string;
+	readonly fileName: string;
+	readonly dirName: string;
+	readonly status: 'M' | 'A' | 'D' | 'R' | 'C' | 'U' | '?';
+	readonly staged: boolean;
+	readonly originalPath?: string;
+}
+
+/** Grouped working tree file changes for Source Control display. */
+export interface GitFileChanges {
+	readonly staged: WorkingTreeFile[];
+	readonly unstaged: WorkingTreeFile[];
+}
+
+/** Ahead/behind commit counts relative to the upstream tracking branch. */
+export interface AheadBehindInfo {
+	readonly ahead: number;
+	readonly behind: number;
+	readonly hasUpstream: boolean;
 }
 
 /** Pathspecs passed to `git diff --cached` to automatically ignore build artifacts and lock files. */
@@ -111,14 +135,272 @@ export class GitService {
 			});
 			this.logger?.info('Git add -A completed successfully.');
 		} catch (error: unknown) {
-			const stderr =
-				typeof error === 'object' && error !== null && 'stderr' in error
-					? String(error.stderr).trim()
-					: '';
-			const details = stderr || (error instanceof Error ? error.message : String(error));
+			const details = this.extractGitErrorDetails(error);
 			this.logger?.error(`Failed to stage changes: ${details}`, error);
 			throw new GitCommitError(`Failed to stage changes: ${details}`);
 		}
+	}
+
+	/**
+	 * Stages a single file (`git add -- <filePath>`).
+	 */
+	public async stageFile(workspacePath: string, filePath: string): Promise<void> {
+		this.logger?.info(`Staging file "${filePath}" in ${workspacePath}...`);
+		try {
+			await execFileAsync('git', ['add', '--', filePath], {
+				cwd: workspacePath,
+				windowsHide: true
+			});
+		} catch (error: unknown) {
+			const details = this.extractGitErrorDetails(error);
+			this.logger?.error(`Failed to stage file "${filePath}": ${details}`, error);
+			throw new GitCommitError(`Failed to stage file "${filePath}": ${details}`);
+		}
+	}
+
+	/**
+	 * Unstages a single file (`git reset HEAD -- <filePath>`, with unborn-HEAD fallback).
+	 */
+	public async unstageFile(workspacePath: string, filePath: string): Promise<void> {
+		this.logger?.info(`Unstaging file "${filePath}" in ${workspacePath}...`);
+		try {
+			await execFileAsync('git', ['reset', 'HEAD', '--', filePath], {
+				cwd: workspacePath,
+				windowsHide: true
+			});
+		} catch {
+			try {
+				// Fallback for unborn HEAD (repositories with 0 commits)
+				await execFileAsync('git', ['rm', '--cached', '--', filePath], {
+					cwd: workspacePath,
+					windowsHide: true
+				});
+			} catch (fallbackError: unknown) {
+				const details = this.extractGitErrorDetails(fallbackError);
+				this.logger?.error(`Failed to unstage file "${filePath}": ${details}`, fallbackError);
+				throw new GitCommitError(`Failed to unstage file "${filePath}": ${details}`);
+			}
+		}
+	}
+
+	/**
+	 * Unstages all staged files (`git reset HEAD`, with unborn-HEAD fallback).
+	 */
+	public async unstageAll(workspacePath: string): Promise<void> {
+		this.logger?.info(`Unstaging all changes in ${workspacePath}...`);
+		try {
+			await execFileAsync('git', ['reset', 'HEAD'], {
+				cwd: workspacePath,
+				windowsHide: true
+			});
+		} catch {
+			try {
+				await execFileAsync('git', ['rm', '-r', '--cached', '.'], {
+					cwd: workspacePath,
+					windowsHide: true
+				});
+			} catch (fallbackError: unknown) {
+				const details = this.extractGitErrorDetails(fallbackError);
+				this.logger?.error(`Failed to unstage all changes: ${details}`, fallbackError);
+				throw new GitCommitError(`Failed to unstage all changes: ${details}`);
+			}
+		}
+	}
+
+	/**
+	 * Discards unstaged changes for a single file (deletes untracked file via `git clean -f`,
+	 * or restores tracked file via `git checkout -- <filePath>`).
+	 */
+	public async discardFile(workspacePath: string, filePath: string, isUntracked: boolean): Promise<void> {
+		this.logger?.info(`Discarding ${isUntracked ? 'untracked' : 'tracked'} file "${filePath}" in ${workspacePath}...`);
+		try {
+			if (isUntracked) {
+				await execFileAsync('git', ['clean', '-f', '--', filePath], {
+					cwd: workspacePath,
+					windowsHide: true
+				});
+			} else {
+				await execFileAsync('git', ['checkout', '--', filePath], {
+					cwd: workspacePath,
+					windowsHide: true
+				});
+			}
+		} catch (error: unknown) {
+			const details = this.extractGitErrorDetails(error);
+			this.logger?.error(`Failed to discard changes for "${filePath}": ${details}`, error);
+			throw new GitCommitError(`Failed to discard changes for "${filePath}": ${details}`);
+		}
+	}
+
+	/**
+	 * Discards all unstaged working tree changes and removes untracked files.
+	 */
+	public async discardAll(workspacePath: string): Promise<void> {
+		this.logger?.info(`Discarding all working-tree changes in ${workspacePath}...`);
+		try {
+			await execFileAsync('git', ['checkout', '--', '.'], {
+				cwd: workspacePath,
+				windowsHide: true
+			});
+			await execFileAsync('git', ['clean', '-fd'], {
+				cwd: workspacePath,
+				windowsHide: true
+			});
+		} catch (error: unknown) {
+			const details = this.extractGitErrorDetails(error);
+			this.logger?.error(`Failed to discard all changes: ${details}`, error);
+			throw new GitCommitError(`Failed to discard all changes: ${details}`);
+		}
+	}
+
+	/**
+	 * Retrieves all staged and unstaged/untracked files using `git status --porcelain=v1 -z -uall`.
+	 */
+	public async getWorkingTreeFiles(workspacePath: string): Promise<GitFileChanges> {
+		try {
+			const { stdout } = await execFileAsync(
+				'git',
+				['status', '--porcelain=v1', '-z', '-uall'],
+				{
+					cwd: workspacePath,
+					windowsHide: true,
+					maxBuffer: 10 * 1024 * 1024
+				}
+			);
+
+			const staged: WorkingTreeFile[] = [];
+			const unstaged: WorkingTreeFile[] = [];
+			const entries = stdout.split('\0');
+
+			for (let i = 0; i < entries.length; i++) {
+				const entry = entries[i];
+				if (!entry || entry.length < 4) {
+					continue;
+				}
+
+				const indexCode = entry[0];
+				const workTreeCode = entry[1];
+				const filePath = entry.slice(3);
+				let originalPath: string | undefined;
+
+				// For renames (R) or copies (C), the next NUL-delimited token is the original path
+				if (indexCode === 'R' || indexCode === 'C' || workTreeCode === 'R' || workTreeCode === 'C') {
+					originalPath = entries[i + 1];
+					i++;
+				}
+
+				const normalizedPath = filePath.replace(/\\/g, '/');
+				const fileName = path.posix.basename(normalizedPath);
+				const dirRaw = path.posix.dirname(normalizedPath);
+				const dirName = dirRaw === '.' ? '' : dirRaw;
+
+				if (indexCode === '?' && workTreeCode === '?') {
+					unstaged.push({
+						path: normalizedPath,
+						fileName,
+						dirName,
+						status: '?',
+						staged: false
+					});
+					continue;
+				}
+
+				if (indexCode !== ' ') {
+					staged.push({
+						path: normalizedPath,
+						fileName,
+						dirName,
+						status: this.normalizeGitStatusChar(indexCode),
+						staged: true,
+						originalPath: originalPath?.replace(/\\/g, '/')
+					});
+				}
+
+				if (workTreeCode !== ' ') {
+					unstaged.push({
+						path: normalizedPath,
+						fileName,
+						dirName,
+						status: this.normalizeGitStatusChar(workTreeCode),
+						staged: false
+					});
+				}
+			}
+
+			return { staged, unstaged };
+		} catch {
+			return { staged: [], unstaged: [] };
+		}
+	}
+
+	/**
+	 * Computes ahead/behind commit counts relative to the configured upstream tracking branch.
+	 */
+	public async getAheadBehind(workspacePath: string): Promise<AheadBehindInfo> {
+		try {
+			const { stdout } = await execFileAsync(
+				'git',
+				['rev-list', '--left-right', '--count', '@{u}...HEAD'],
+				{
+					cwd: workspacePath,
+					windowsHide: true
+				}
+			);
+			const parts = stdout.trim().split(/\s+/);
+			if (parts.length >= 2) {
+				const behind = Number.parseInt(parts[0], 10) || 0;
+				const ahead = Number.parseInt(parts[1], 10) || 0;
+				return { ahead, behind, hasUpstream: true };
+			}
+			return { ahead: 0, behind: 0, hasUpstream: true };
+		} catch {
+			return { ahead: 0, behind: 0, hasUpstream: false };
+		}
+	}
+
+	/**
+	 * Reads the content of a file at HEAD or in the Git index for diff viewing.
+	 */
+	public async getFileContentAtRef(
+		workspacePath: string,
+		ref: 'HEAD' | 'INDEX',
+		filePath: string
+	): Promise<string> {
+		const posixPath = filePath.replace(/\\/g, '/');
+		const objectSpec = ref === 'HEAD' ? `HEAD:${posixPath}` : `:${posixPath}`;
+		try {
+			const { stdout } = await execFileAsync('git', ['show', objectSpec], {
+				cwd: workspacePath,
+				windowsHide: true,
+				maxBuffer: 10 * 1024 * 1024
+			});
+			return stdout;
+		} catch {
+			return '';
+		}
+	}
+
+	private normalizeGitStatusChar(char: string): WorkingTreeFile['status'] {
+		switch (char) {
+			case 'M':
+			case 'A':
+			case 'D':
+			case 'R':
+			case 'C':
+			case 'U':
+			case '?':
+				return char;
+			default:
+				return 'M';
+		}
+	}
+
+	private extractGitErrorDetails(error: unknown): string {
+		const stderr =
+			typeof error === 'object' && error !== null && 'stderr' in error
+				? String(error.stderr).trim()
+				: '';
+		return stderr || (error instanceof Error ? error.message : String(error));
 	}
 
 	/**

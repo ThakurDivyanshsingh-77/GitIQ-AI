@@ -36,6 +36,7 @@ import { GitIQAIProviderFactory } from './providers/AIProviderFactory';
 import { CommitDetailsProvider } from './providers/commitDetailsProvider';
 import { CommitExplainProvider } from './providers/commitExplainProvider';
 import { GitDiffPreviewProvider } from './providers/gitDiffPreviewProvider';
+import { GitFileRefProvider } from './providers/gitFileRefProvider';
 import { HistoryPreviewProvider } from './providers/historyPreviewProvider';
 import { PullRequestProvider } from './providers/pullRequestProvider';
 import { CodeReviewProvider } from './providers/codeReviewProvider';
@@ -82,6 +83,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		const gitService = new GitService(loggerService);
 		const historyService = new HistoryService(gitService, loggerService);
 		const gitDiffPreviewProvider = new GitDiffPreviewProvider();
+		const gitFileRefProvider = new GitFileRefProvider(gitService);
 		const commitDetailsProvider = new CommitDetailsProvider();
 		const commitExplainProvider = new CommitExplainProvider();
 		const repoInfoProvider = new RepoInfoProvider();
@@ -119,6 +121,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 		// Register Virtual Document Content Providers
 		gitDiffPreviewProvider.register(context);
+		gitFileRefProvider.register(context);
 		commitDetailsProvider.register(context);
 		commitExplainProvider.register(context);
 		repoInfoProvider.register(context);
@@ -185,7 +188,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			gitService,
 			settingsService,
 			loggerService,
-			repositoryDetector
+			repositoryDetector,
+			commitMessageService,
+			gitFileRefProvider
 		);
 
 		context.subscriptions.push(
