@@ -1,5 +1,5 @@
 import type { AIProviderFactory } from '../providers/AIProviderFactory';
-import type { CommitMessage } from '../types/commit';
+import type { CommitMessage, CommitMessageLength } from '../types/commit';
 import { InvalidCommitMessageError, NoStagedChangesError, NotGitRepositoryError } from '../utils/errors';
 import type { SettingsService } from './SettingsService';
 import type { GitService } from './gitService';
@@ -27,7 +27,10 @@ export class CommitMessageService {
 	) {}
 
 	/** Generates and validates a commit-message suggestion for one workspace folder. */
-	public async generateCommitMessage(workspacePath: string): Promise<GenerationResult> {
+	public async generateCommitMessage(
+		workspacePath: string,
+		length: CommitMessageLength = 'long'
+	): Promise<GenerationResult> {
 		this.logger?.info(`Starting commit message generation for workspace: ${workspacePath}`);
 
 		if (!(await this.gitService.isGitRepository(workspacePath))) {
@@ -45,7 +48,7 @@ export class CommitMessageService {
 
 		const configuration = await this.settingsService.getConfigurationSnapshot();
 		const provider = this.providerFactory.getProvider(configuration.provider);
-		const promptResult = this.promptBuilder.buildCommitMessagePrompt(stagedDiff.content);
+		const promptResult = this.promptBuilder.buildCommitMessagePrompt(stagedDiff.content, length);
 
 		if (promptResult.isTruncated) {
 			this.logger?.warn(
@@ -60,7 +63,8 @@ export class CommitMessageService {
 			stagedDiff: stagedDiff.content,
 			prompt: promptResult.prompt,
 			provider: configuration.provider,
-			model: configuration.model
+			model: configuration.model,
+			maxTokens: length === 'short' ? 96 : undefined
 		});
 
 		const rawResponse = response.message.body
@@ -89,7 +93,7 @@ export class CommitMessageService {
 		return {
 			message: {
 				subject: validation.subject,
-				body: validation.body
+				body: length === 'short' ? undefined : validation.body
 			},
 			isTruncated: promptResult.isTruncated
 		};

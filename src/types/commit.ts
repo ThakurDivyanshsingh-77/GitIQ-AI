@@ -1,5 +1,8 @@
 import type { Provider } from './provider';
 
+/** Requested commit message verbosity style. */
+export type CommitMessageLength = 'short' | 'long';
+
 /** A generated commit message with an optional explanatory body. */
 export interface CommitMessage {
 	readonly subject: string;

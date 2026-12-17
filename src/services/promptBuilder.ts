@@ -1,3 +1,4 @@
+import type { CommitMessageLength } from '../types/commit';
 import { CONVENTIONAL_COMMIT_TYPES, MAX_COMMIT_MESSAGE_LENGTH, MAX_DIFF_CHARACTERS } from '../utils/constants';
 
 /** Result object returned by PromptBuilder containing the constructed prompt and truncation metadata. */
@@ -13,35 +14,54 @@ export interface PromptBuildResult {
  */
 export class PromptBuilder {
 	/** Formats a staged Git diff into a conventional commit-generation prompt payload. */
-	public buildCommitMessagePrompt(stagedDiff: string): PromptBuildResult {
+	public buildCommitMessagePrompt(stagedDiff: string, length: CommitMessageLength = 'long'): PromptBuildResult {
 		const normalizedDiff = this.normalizeDiff(stagedDiff);
 		const { truncatedContent, isTruncated } = this.truncateDiff(normalizedDiff);
 
-		const prompt = [
-			'You are an expert Git commit message generator.',
-			'Analyze the staged Git diff and generate a comprehensive, professional Conventional Commit message with both a clear subject and a detailed body.',
-			'',
-			'STRUCTURE FORMAT:',
-			'<type>(<scope>): <concise imperative summary of changes>',
-			'',
-			'<Comprehensive summary paragraph explaining the motivation, context, and what this change accomplishes.>',
-			'',
-			'Key Changes:',
-			'- <file/component>: <specific detailed bullet point explaining what was added, updated, or removed>',
-			'- <file/component>: <specific detailed bullet point explaining what was added, updated, or removed>',
-			'',
-			'CRITICAL RULES:',
-			`1. Line 1 MUST be a valid Conventional Commit subject starting with one of: ${CONVENTIONAL_COMMIT_TYPES.join(', ')}.`,
-			`2. The subject line must be in the imperative mood, concise (maximum ${MAX_COMMIT_MESSAGE_LENGTH} characters), and without a trailing period.`,
-			'3. Line 2 MUST be completely blank.',
-			'4. Line 3 onwards MUST provide a detailed, accurate multi-line body detailing the changes, context, and bullet points of key modifications based on the actual diff provided.',
-			'5. Do NOT include markdown code fences (```) around the entire output.',
-			'6. Do NOT include conversational preamble like "Here is the commit message". Output ONLY the commit message itself.',
-			'',
-			'--- STAGED GIT DIFF ---',
-			truncatedContent,
-			'--- END STAGED GIT DIFF ---'
-		].join('\n');
+		const prompt =
+			length === 'short'
+				? [
+						'You are an expert Git commit message generator.',
+						'Analyze the staged Git diff and generate ONE concise, single-line Conventional Commit subject.',
+						'',
+						'STRUCTURE FORMAT:',
+						'<type>(<scope>): <concise imperative summary of changes>',
+						'',
+						'CRITICAL RULES:',
+						`1. Output ONLY ONE single line starting with one of: ${CONVENTIONAL_COMMIT_TYPES.join(', ')}.`,
+						`2. Keep the subject line in the imperative mood, concise (maximum ${MAX_COMMIT_MESSAGE_LENGTH} characters), and without a trailing period.`,
+						'3. Do NOT include any body paragraphs, bullet points, or second line.',
+						'4. Do NOT include markdown code fences (```) or conversational preamble.',
+						'',
+						'--- STAGED GIT DIFF ---',
+						truncatedContent,
+						'--- END STAGED GIT DIFF ---'
+					].join('\n')
+				: [
+						'You are an expert Git commit message generator.',
+						'Analyze the staged Git diff and generate a comprehensive, professional Conventional Commit message with both a clear subject and a detailed body.',
+						'',
+						'STRUCTURE FORMAT:',
+						'<type>(<scope>): <concise imperative summary of changes>',
+						'',
+						'<Comprehensive summary paragraph explaining the motivation, context, and what this change accomplishes.>',
+						'',
+						'Key Changes:',
+						'- <file/component>: <specific detailed bullet point explaining what was added, updated, or removed>',
+						'- <file/component>: <specific detailed bullet point explaining what was added, updated, or removed>',
+						'',
+						'CRITICAL RULES:',
+						`1. Line 1 MUST be a valid Conventional Commit subject starting with one of: ${CONVENTIONAL_COMMIT_TYPES.join(', ')}.`,
+						`2. The subject line must be in the imperative mood, concise (maximum ${MAX_COMMIT_MESSAGE_LENGTH} characters), and without a trailing period.`,
+						'3. Line 2 MUST be completely blank.',
+						'4. Line 3 onwards MUST provide a detailed, accurate multi-line body detailing the changes, context, and bullet points of key modifications based on the actual diff provided.',
+						'5. Do NOT include markdown code fences (```) around the entire output.',
+						'6. Do NOT include conversational preamble like "Here is the commit message". Output ONLY the commit message itself.',
+						'',
+						'--- STAGED GIT DIFF ---',
+						truncatedContent,
+						'--- END STAGED GIT DIFF ---'
+					].join('\n');
 
 		return {
 			prompt,
