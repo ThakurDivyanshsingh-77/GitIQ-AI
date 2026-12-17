@@ -1,3 +1,4 @@
+import { URLSearchParams } from 'node:url';
 import * as vscode from 'vscode';
 import type { GitService } from '../services/gitService';
 

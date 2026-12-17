@@ -616,7 +616,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 
 			await vscode.window.withProgress(
 				{
-					location: vscode.ProgressLocation.Notification,
+					location: vscode.ProgressLocation?.Notification ?? 15,
 					title: pushAfter ? '$(loading~spin) Committing and pushing changes...' : '$(loading~spin) Committing changes...',
 					cancellable: false
 				},
@@ -710,7 +710,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 			const info = await this.gitService.getAheadBehind(workspacePath);
 			await vscode.window.withProgress(
 				{
-					location: vscode.ProgressLocation.Notification,
+					location: vscode.ProgressLocation?.Notification ?? 15,
 					title: '$(sync~spin) Syncing changes with remote...',
 					cancellable: false
 				},

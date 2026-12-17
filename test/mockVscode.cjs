@@ -31,6 +31,11 @@ const mockVscode = {
 		InCenterIfOutsideViewport: 2,
 		AtTop: 3
 	},
+	ProgressLocation: {
+		SourceControl: 1,
+		Window: 10,
+		Notification: 15
+	},
 	Uri: {
 		file: (f) => ({ fsPath: f, path: f, toString: () => f }),
 		from: (o) => ({ ...o, toString: () => `${o.scheme}://${o.path}` })
