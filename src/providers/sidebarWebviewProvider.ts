@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { CommitMessageService } from '../services/commitMessageService';
+import type { CommitMessageLength } from '../types/commit';
 import type {
 	AheadBehindInfo,
 	CommitHistoryItem,
@@ -57,6 +58,7 @@ interface WebviewIncomingMessage {
 	isUntracked?: boolean;
 	message?: string;
 	pushAfter?: boolean;
+	commitLength?: CommitMessageLength;
 	hash?: string;
 }
 
@@ -196,7 +198,8 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 			}
 
 			if (data.command === 'generateCommitInline') {
-				await this.handleGenerateCommitInline();
+				const length: CommitMessageLength = data.commitLength === 'short' ? 'short' : 'long';
+				await this.handleGenerateCommitInline(length);
 				return;
 			}
 
@@ -641,7 +644,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 		}
 	}
 
-	private async handleGenerateCommitInline(): Promise<void> {
+	private async handleGenerateCommitInline(commitLength: CommitMessageLength = 'long'): Promise<void> {
 		const workspacePath = this.getActiveWorkspacePath();
 		if (!workspacePath) {
 			this.postScmFeedback('No active Git repository detected.', 'warning');
@@ -675,7 +678,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 
 			void this._view?.webview.postMessage({ type: 'generateInlineState', loading: true });
 
-			const result = await this.commitMessageService.generateCommitMessage(workspacePath);
+			const result = await this.commitMessageService.generateCommitMessage(workspacePath, commitLength);
 			const fullMessage = result.message.body
 				? `${result.message.subject}\n\n${result.message.body}`
 				: result.message.subject;
@@ -1179,21 +1182,21 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 		.commit-input-wrap {
 			position: relative;
 			display: flex;
-			align-items: stretch;
+			flex-direction: column;
 			background: var(--input-bg);
 			border: 1px solid var(--input-border);
-			border-radius: 3px;
-			transition: border-color 0.12s ease;
+			border-radius: 6px;
+			transition: border-color 0.15s ease, box-shadow 0.15s ease;
 		}
 
 		.commit-input-wrap:focus-within {
 			border-color: var(--focus-border);
+			box-shadow: 0 0 0 1px rgba(55, 148, 255, 0.22);
 		}
 
 		.commit-textarea {
-			flex: 1;
 			width: 100%;
-			min-height: 32px;
+			min-height: 36px;
 			max-height: 150px;
 			background: transparent;
 			border: none;
@@ -1202,7 +1205,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 			font-family: var(--font-family);
 			font-size: 12.5px;
 			line-height: 1.4;
-			padding: 6px 68px 6px 8px;
+			padding: 7px 9px 4px 9px;
 			resize: vertical;
 		}
 
@@ -1210,21 +1213,150 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 			color: var(--input-placeholder);
 		}
 
-		.input-inline-actions {
-			position: absolute;
-			right: 4px;
-			top: 4px;
+		.commit-input-footer {
 			display: flex;
 			align-items: center;
+			justify-content: space-between;
+			gap: 6px;
+			padding: 4px 6px 5px 6px;
+			border-top: 1px solid rgba(255, 255, 255, 0.05);
+		}
+
+		/* Antigravity-style Commit Length Selector Pill & Popover */
+		.length-selector-wrap {
+			position: relative;
+			display: inline-flex;
+			align-items: center;
+		}
+
+		.length-pill-btn {
+			background: rgba(255, 255, 255, 0.04);
+			color: var(--text-primary);
+			border: 1px solid rgba(255, 255, 255, 0.1);
+			border-radius: 12px;
+			height: 22px;
+			padding: 0 8px;
+			font-size: 11px;
+			font-weight: 500;
+			cursor: pointer;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+		}
+
+		.length-pill-btn:hover,
+		.length-selector-wrap.open .length-pill-btn {
+			background: linear-gradient(135deg, rgba(55, 148, 255, 0.16), rgba(163, 113, 247, 0.14));
+			border-color: rgba(88, 166, 255, 0.45);
+			color: var(--text-bright);
+			box-shadow: 0 0 10px rgba(88, 166, 255, 0.18);
+		}
+
+		.length-pill-dot {
+			color: #79c0ff;
+			display: inline-flex;
+			align-items: center;
+		}
+
+		.length-pill-chevron {
+			opacity: 0.7;
+			transition: transform 0.15s ease;
+			display: inline-flex;
+			align-items: center;
+		}
+
+		.length-selector-wrap.open .length-pill-chevron {
+			transform: rotate(180deg);
+		}
+
+		.length-menu {
+			position: absolute;
+			left: 0;
+			top: calc(100% + 4px);
+			min-width: 196px;
+			background: var(--vscode-menu-background, #202226);
+			border: 1px solid rgba(255, 255, 255, 0.14);
+			border-radius: 8px;
+			padding: 4px;
+			box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(88, 166, 255, 0.08);
+			display: none;
+			flex-direction: column;
 			gap: 2px;
+			z-index: 50;
+		}
+
+		.length-selector-wrap.open .length-menu {
+			display: flex;
+		}
+
+		.length-option {
+			background: transparent;
+			border: none;
+			border-radius: 5px;
+			padding: 6px 8px;
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			text-align: left;
+			color: var(--text-primary);
+			transition: background-color 0.12s ease, color 0.12s ease;
+		}
+
+		.length-option:hover {
+			background: rgba(255, 255, 255, 0.08);
+			color: var(--text-bright);
+		}
+
+		.length-option.active {
+			background: linear-gradient(135deg, rgba(55, 148, 255, 0.18), rgba(163, 113, 247, 0.12));
+			color: var(--text-bright);
+		}
+
+		.length-option-text {
+			display: flex;
+			flex-direction: column;
+			gap: 1px;
+		}
+
+		.length-option-title {
+			font-size: 11.5px;
+			font-weight: 600;
+			display: flex;
+			align-items: center;
+			gap: 5px;
+		}
+
+		.length-option-desc {
+			font-size: 10px;
+			color: var(--text-muted);
+		}
+
+		.length-option-check {
+			color: var(--accent-blue);
+			font-size: 11px;
+			font-weight: 700;
+			opacity: 0;
+		}
+
+		.length-option.active .length-option-check {
+			opacity: 1;
+		}
+
+		.input-inline-actions {
+			display: flex;
+			align-items: center;
+			gap: 4px;
 		}
 
 		.generate-inline-btn {
-			background: rgba(55, 148, 255, 0.14);
+			background: linear-gradient(135deg, rgba(55, 148, 255, 0.2), rgba(137, 87, 229, 0.18));
 			color: var(--text-bright);
-			border: 1px solid rgba(55, 148, 255, 0.35);
-			border-radius: 3px;
-			padding: 2px 6px;
+			border: 1px solid rgba(88, 166, 255, 0.42);
+			border-radius: 12px;
+			padding: 0 9px;
 			height: 22px;
 			font-size: 11px;
 			font-weight: 500;
@@ -1232,12 +1364,13 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 			display: inline-flex;
 			align-items: center;
 			gap: 4px;
-			transition: background-color 0.12s ease, border-color 0.12s ease;
+			transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 		}
 
 		.generate-inline-btn:hover {
-			background: rgba(55, 148, 255, 0.28);
+			background: linear-gradient(135deg, rgba(55, 148, 255, 0.34), rgba(137, 87, 229, 0.28));
 			border-color: var(--accent-blue);
+			box-shadow: 0 0 10px rgba(88, 166, 255, 0.25);
 		}
 
 		.generate-inline-btn:disabled {
@@ -2095,12 +2228,41 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 					rows="2"
 					placeholder="Message (Ctrl+Enter to commit${escapeHtmlServer(placeholderBranch)})"
 				></textarea>
-				<div class="input-inline-actions">
-					<button type="button" class="clear-msg-btn" id="clearCommitMsgBtn" title="Clear commit message">✕</button>
-					<button type="button" class="generate-inline-btn" id="inlineGenerateBtn" title="Generate commit message with AI">
-						<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
-						<span id="inlineGenerateLabel">Generate</span>
-					</button>
+				<div class="commit-input-footer">
+					<div class="length-selector-wrap" id="commitLengthSelector">
+						<button type="button" class="length-pill-btn" id="commitLengthBtn" title="Choose AI commit message length">
+							<span class="length-pill-dot">
+								<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+							</span>
+							<span id="commitLengthLabel">Long</span>
+							<span class="length-pill-chevron">
+								<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+							</span>
+						</button>
+						<div class="length-menu" id="commitLengthMenu">
+							<button type="button" class="length-option" data-commit-length="short">
+								<div class="length-option-text">
+									<span class="length-option-title">Short</span>
+									<span class="length-option-desc">1-line concise commit</span>
+								</div>
+								<span class="length-option-check">✓</span>
+							</button>
+							<button type="button" class="length-option active" data-commit-length="long">
+								<div class="length-option-text">
+									<span class="length-option-title">Long</span>
+									<span class="length-option-desc">Summary &amp; key change bullets</span>
+								</div>
+								<span class="length-option-check">✓</span>
+							</button>
+						</div>
+					</div>
+					<div class="input-inline-actions">
+						<button type="button" class="clear-msg-btn" id="clearCommitMsgBtn" title="Clear commit message">✕</button>
+						<button type="button" class="generate-inline-btn" id="inlineGenerateBtn" title="Generate commit message with AI">
+							<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
+							<span id="inlineGenerateLabel">Generate</span>
+						</button>
+					</div>
 				</div>
 			</div>
 
@@ -2558,6 +2720,43 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 			return null;
 		}
 
+		var commitLength = 'long';
+		try {
+			var savedState = vscode && typeof vscode.getState === 'function' ? vscode.getState() : null;
+			if (savedState && (savedState.commitLength === 'short' || savedState.commitLength === 'long')) {
+				commitLength = savedState.commitLength;
+			}
+		} catch (_) {}
+
+		function applyCommitLengthUi(len) {
+			commitLength = len === 'short' ? 'short' : 'long';
+			var labelEl = document.getElementById('commitLengthLabel');
+			if (labelEl) {
+				labelEl.textContent = commitLength === 'short' ? 'Short' : 'Long';
+			}
+			var opts = document.querySelectorAll('.length-option');
+			for (var i = 0; i < opts.length; i++) {
+				var optLen = opts[i].getAttribute('data-commit-length');
+				if (optLen === commitLength) {
+					opts[i].classList.add('active');
+				} else {
+					opts[i].classList.remove('active');
+				}
+			}
+			try {
+				if (vscode && typeof vscode.setState === 'function') {
+					vscode.setState({ commitLength: commitLength });
+				}
+			} catch (_) {}
+		}
+
+		applyCommitLengthUi(commitLength);
+
+		function closeLengthMenu() {
+			var sel = document.getElementById('commitLengthSelector');
+			if (sel) sel.classList.remove('open');
+		}
+
 		function autoResizeTextarea(el) {
 			if (!el) return;
 			el.style.height = 'auto';
@@ -2589,6 +2788,25 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 		document.addEventListener('click', function(e) {
 			try {
 				if (!e.target) return;
+
+				// 0. Antigravity-style Short/Long selector menu
+				var lengthOpt = findClosest(e.target, '[data-commit-length]');
+				if (lengthOpt) {
+					e.stopPropagation();
+					var chosenLen = lengthOpt.getAttribute('data-commit-length');
+					applyCommitLengthUi(chosenLen);
+					closeLengthMenu();
+					return;
+				}
+				if (findClosest(e.target, '#commitLengthBtn')) {
+					e.stopPropagation();
+					var lenSel = document.getElementById('commitLengthSelector');
+					if (lenSel) lenSel.classList.toggle('open');
+					return;
+				}
+				if (!findClosest(e.target, '#commitLengthSelector')) {
+					closeLengthMenu();
+				}
 
 				// 1. Per-file SCM row buttons (+ stage, - unstage, discard, openFile)
 				var scmBtn = findClosest(e.target, '[data-scm]');
@@ -2634,7 +2852,7 @@ export class SidebarWebviewProvider implements vscode.WebviewViewProvider, vscod
 
 				// 4. Commit / Sync / Generate buttons
 				if (findClosest(e.target, '#inlineGenerateBtn')) {
-					postMsg({ command: 'generateCommitInline' });
+					postMsg({ command: 'generateCommitInline', commitLength: commitLength });
 					return;
 				}
 				if (findClosest(e.target, '#clearCommitMsgBtn')) {

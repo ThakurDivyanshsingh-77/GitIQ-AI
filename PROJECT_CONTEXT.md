@@ -384,13 +384,13 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
         - **Source Control + AI Dashboard Webview (`src/providers/sidebarWebviewProvider.ts`)**:
           - Redesigned the sidebar to mirror VS Code's native Source Control experience using `--vscode-*` theme tokens while keeping all GitIQ features intact:
             - **Compact Repository Bar**: Active repo name, branch, status dot, quick Pull/Push/Refresh icons, multi-repo `Switch` button, and onboarding/error action buttons.
-            - **Manual & AI Commit Composer**: Auto-resizing `<textarea>` where users can type custom commit messages (`Ctrl+Enter` to commit) OR click the inline **Generate** button to populate AI-generated messages for review/editing before committing; split **Commit** / **Commit & Push** buttons; dynamic **Sync (↓/↑)** button when upstream ahead/behind counts exist.
+            - **Manual & AI Commit Composer**: Auto-resizing `<textarea>` where users can type custom commit messages (`Ctrl+Enter` to commit) OR choose **Short** (1-line concise commit) vs **Long** (detailed summary + key changes) via an Antigravity-style pill & floating menu right beside the **Generate** button; split **Commit** / **Commit & Push** buttons; dynamic **Sync (↓/↑)** button when upstream ahead/behind counts exist.
             - **Staged Changes & Changes Lists**: Collapsible file trees with per-file **`+`** (Stage / `git add`), **`−`** (Unstage), **`↺`** (Discard with confirmation), **`📄`** (Open File), colored status badges (`M`, `U`, `A`, `D`), and header-level **Stage All (`+`)**, **Unstage All (`−`)**, and **Discard All (`↺`)** buttons.
             - **AI Quick Actions & Live Code Review Panel**: Preserved `AI Commit`, `Code Review`, `Create PR`, `History` cards and the expandable `#codeReviewPanel`.
             - **Graph (Recent Commits)**: Collapsible commit graph section displaying recent commits with branch lane visualization, AI Explain, and History shortcuts.
             - **All Tools Accordions**: Preserved all 4 tool accordions (`Git & GitHub`, `Pull Requests`, `Commit Analytics`, `AI Settings`).
         - **Automated Tests (`test/sourceControlSidebar.test.cjs`)**:
-          - Added 3 tests verifying CSP/syntax-clean client JS, presence of all Source Control and GitIQ UI elements, real temporary Git repo stage/unstage/ref-diff operations, and webview message handling (`76/76` tests passing).
+          - Added 5 tests verifying CSP/syntax-clean client JS, presence of all Source Control and GitIQ UI elements (including Short/Long selector), real temporary Git repo stage/unstage/ref-diff operations, Short vs Long `PromptBuilder`/`CommitMessageService` output, and webview message handling (`78/78` tests passing).
 
 ---
 
@@ -405,7 +405,7 @@ Exposed via both standalone stdio server (`out/mcp/server.js`) and VS Code Langu
 - [ ] **Custom Prompt Templates**: Configurable commit styles and PR templates.
 - [ ] **Source Control UI Integration**: Inline action button in VS Code SCM title bar.
 - [x] **Multi-Provider Support**: Implemented Copilot, Gemini, Ollama, and MCP.
-- [x] **Automated Test Suite**: Implemented 76 tests across 10 test suites in `test/` (100% passing).
+- [x] **Automated Test Suite**: Implemented 78 tests across 10 test suites in `test/` (100% passing).
 
 ### Known Issues
 - *None.*

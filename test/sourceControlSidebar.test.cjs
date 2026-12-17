@@ -8,6 +8,9 @@ const { execFileSync } = require('node:child_process');
 
 const vscode = require('./mockVscode.cjs');
 const { GitService } = require('../out/services/gitService.js');
+const { PromptBuilder } = require('../out/services/promptBuilder.js');
+const { CommitMessageService } = require('../out/services/commitMessageService.js');
+const { CommitMessageValidator } = require('../out/services/commitMessageValidator.js');
 const { GitFileRefProvider } = require('../out/providers/gitFileRefProvider.js');
 const { SidebarWebviewProvider } = require('../out/providers/sidebarWebviewProvider.js');
 
@@ -41,6 +44,10 @@ test('SidebarWebviewProvider - Generated HTML script has zero syntax errors and 
 	// 2. Verify Source Control elements exist
 	const requiredIds = [
 		'commitMessageInput',
+		'commitLengthSelector',
+		'commitLengthBtn',
+		'commitLengthMenu',
+		'commitLengthLabel',
 		'inlineGenerateBtn',
 		'commitBtn',
 		'commitPushBtn',
@@ -220,5 +227,100 @@ test('SidebarWebviewProvider - Handles stageFile, unstageFile, commitInline, and
 	const commitSuccess = postedMessages.find((m) => m.type === 'commitSuccess');
 	assert.ok(commitSuccess, 'commitInline should post commitSuccess to clear the textarea');
 
+	provider.dispose();
+});
+
+test('PromptBuilder & CommitMessageService - Short vs Long commit message generation modes', async () => {
+	const builder = new PromptBuilder();
+	const shortPrompt = builder.buildCommitMessagePrompt('diff --git a/a.ts b/a.ts\n+export const x = 1;', 'short');
+	const longPrompt = builder.buildCommitMessagePrompt('diff --git a/a.ts b/a.ts\n+export const x = 1;', 'long');
+
+	assert.ok(shortPrompt.prompt.includes('ONE concise, single-line Conventional Commit subject'));
+	assert.ok(!shortPrompt.prompt.includes('Key Changes:'));
+	assert.ok(longPrompt.prompt.includes('Key Changes:'));
+
+	const mockGitService = {
+		isGitRepository: async () => true,
+		getStagedDiff: async () => ({ content: 'diff --git a/a.ts b/a.ts\n+const x = 1;', hasChanges: true })
+	};
+	const mockSettings = {
+		getConfigurationSnapshot: async () => ({ provider: 'mcp', model: 'mcp' })
+	};
+	const mockProviderFactory = {
+		getProvider: () => ({
+			initialize: async () => {},
+			generateCommitMessage: async () => ({
+				message: { subject: 'feat(core): add value constant', body: 'Detailed explanation\n\nKey Changes:\n- a.ts: added x' },
+				provider: 'mcp',
+				model: 'mcp'
+			})
+		})
+	};
+
+	const svc = new CommitMessageService(
+		mockGitService,
+		mockSettings,
+		builder,
+		mockProviderFactory,
+		new CommitMessageValidator()
+	);
+
+	const shortResult = await svc.generateCommitMessage('c:/repo', 'short');
+	assert.equal(shortResult.message.subject, 'feat(core): add value constant');
+	assert.equal(shortResult.message.body, undefined);
+
+	const longResult = await svc.generateCommitMessage('c:/repo', 'long');
+	assert.equal(longResult.message.subject, 'feat(core): add value constant');
+	assert.ok(longResult.message.body && longResult.message.body.includes('Key Changes:'));
+});
+
+test('SidebarWebviewProvider - Passes Short/Long commitLength to CommitMessageService on generateCommitInline', async () => {
+	const rootPath = path.resolve('c:/projects/scm-length');
+	vscode.workspace.workspaceFolders = [{ uri: { fsPath: rootPath } }];
+
+	let messageHandler;
+	const mockWebviewView = {
+		description: undefined,
+		webview: {
+			options: {},
+			html: '',
+			onDidReceiveMessage: (handler) => {
+				messageHandler = handler;
+				return { dispose: () => {} };
+			},
+			postMessage: async () => true
+		}
+	};
+
+	const receivedLengths = [];
+	const mockGitService = {
+		getStatusCounts: async () => ({ stagedCount: 1, uncommittedCount: 0, isClean: false })
+	};
+	const mockCommitService = {
+		generateCommitMessage: async (_root, length) => {
+			receivedLengths.push(length);
+			return { message: { subject: 'feat(ui): update' }, isTruncated: false };
+		}
+	};
+	const mockDetector = {
+		state: { status: 'detected', activeRepo: { id: rootPath, rootPath }, allRepos: [] },
+		getActiveRepository: () => ({ id: rootPath, rootPath }),
+		onDidChangeState: () => ({ dispose: () => {} })
+	};
+
+	const provider = new SidebarWebviewProvider(
+		{ fsPath: '/ext' },
+		mockGitService,
+		undefined,
+		undefined,
+		mockDetector,
+		mockCommitService
+	);
+	provider.resolveWebviewView(mockWebviewView);
+
+	await messageHandler({ command: 'generateCommitInline', commitLength: 'short' });
+	await messageHandler({ command: 'generateCommitInline', commitLength: 'long' });
+
+	assert.deepEqual(receivedLengths, ['short', 'long']);
 	provider.dispose();
 });
